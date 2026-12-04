@@ -20,7 +20,7 @@ export PATH=$HOME/go/bin:$PATH GOPATH=$HOME/gopath GOROOT=$HOME/go
 # `unable to load "/__w/gno/gno/gnovm/stdlibs"`.
 git clone --depth 1 https://github.com/gnolang/gno.git ~/.gno/src
 cd ~/.gno/src && make install
-export PATH="$HOME/.gno/bin:$PATH"
+export PATH="$HOME/gopath/bin:$PATH"
 gno version && gnokey version && gnodev --help
 ```
 
