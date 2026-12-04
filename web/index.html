@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gnome Tavern Board — on Gno.land</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; background: #f0ede5; color: #004643; line-height: 1.55; }
+  h1 { font-size: 1.9rem; margin-bottom: 0; } h1 span { font-size: 1.2rem; }
+  .sub { color: #3d5a58; margin-top: 4px; }
+  .card { background: #fff; border: 2px solid #004643; border-radius: 12px; padding: 16px 18px; margin: 16px 0; }
+  .note { border-left: 5px solid #004643; padding: 4px 0 4px 12px; margin: 14px 0; }
+  .note .cat { font-weight: 700; text-transform: uppercase; font-size: .8rem; letter-spacing: .04em; }
+  .note .meta { color: #5b7a78; font-size: .85rem; }
+  code, pre { background: #e7e2d4; border-radius: 6px; }
+  code { padding: 1px 5px; } pre { padding: 12px; overflow-x: auto; font-size: .85rem; }
+  a { color: #004643; font-weight: 600; }
+  .pill { display: inline-block; border: 1.5px solid #004643; border-radius: 999px; padding: 2px 10px; margin: 2px 4px 2px 0; cursor: pointer; background: #fff; color: #004643; font: inherit; font-size: .9rem; }
+  .pill.active { background: #004643; color: #f0ede5; }
+  #status { font-size: .9rem; color: #5b7a78; }
+</style>
+</head>
+<body>
+<h1>🍺 Gnome Tavern Board <span>— on Gno.land</span></h1>
+<p class="sub">An on-chain notice board for the Gnome Tavern. Pin a quest, a shout, an offer of help, or a request for help — and like the notes the tavern values. Built solo for the Gnome Tavern Hackathon (DoraHacks), on the Gno.land Onyx testnet. No funds are held or moved by the realm.</p>
+
+<p>
+  <a id="gnoweb-link" href="#" target="_blank" rel="noopener">View the live realm on gnoweb ↗</a>
+  &nbsp;·&nbsp; <a id="repo-link" href="https://github.com/Hateem-Hussain-01/gnome-tavern-board" target="_blank" rel="noopener">Public code ↗</a>
+</p>
+
+<div class="card">
+  <strong>Filter:</strong>
+  <button class="pill active" data-cat="">All</button>
+  <button class="pill" data-cat="quest">Quests</button>
+  <button class="pill" data-cat="shout">Shouts</button>
+  <button class="pill" data-cat="offer">Offers</button>
+  <button class="pill" data-cat="help">Help wanted</button>
+  <p id="status">Loading the board from the testnet…</p>
+  <div id="board"></div>
+</div>
+
+<div class="card">
+  <h2>Pin a note</h2>
+  <p>The board lives on-chain, so posting is a real transaction. Two ways:</p>
+  <ol>
+    <li><strong>In your browser (Adena wallet):</strong> open the <a id="gnoweb-link-2" href="#" target="_blank" rel="noopener">realm on gnoweb</a> → <em>Actions</em> tab → <code>PostNote</code> → type your text and a category (<code>quest</code>, <code>shout</code>, <code>offer</code> or <code>help</code>) → sign. You need test GNOT from <a href="https://faucet.gno.land" target="_blank" rel="noopener">faucet.gno.land</a>.</li>
+    <li><strong>From the terminal (gnokey):</strong></li>
+  </ol>
+  <pre id="gnokey-cmd">gnokey maketx call \
+  -pkgpath "REALM_PATH" \
+  -func "PostNote" \
+  -args "Your note text here" -args "quest" \
+  -gas-fee 5000ugnot -gas-wanted 5000000 \
+  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
+  &lt;your-key-name&gt;</pre>
+  <p>Like a note with <code>-func "LikeNote" -args "&lt;id&gt;"</code>, and delete your own with <code>-func "DeleteNote" -args "&lt;id&gt;"</code>. Notes are 1–280 characters; one like per address; only the author can delete.</p>
+</div>
+
+<div class="card">
+  <h2>What this is</h2>
+  <p>A single Gno realm (<code>tavernboard.gno</code>) holds the board: notes, authors (<code>g1…</code> addresses), categories and likes, persisted on-chain after every transaction. <code>Render()</code> turns it into the Markdown page gnoweb shows. The realm is the whole backend — this page is only a reader. Full source, tests and deploy steps are in the <a href="https://github.com/Hateem-Hussain-01/gnome-tavern-board" target="_blank" rel="noopener">public repo</a>.</p>
+</div>
+
+<script>
+// ---- config: filled in after the testnet deploy (see DEPLOY.md) ----
+const REALM_PATH = "gno.land/r/g1y4ljdrgaqjtpghjxzd6u0w4ktj3mmkwm9y4mge/tavernboard";
+const RPC = "https://rpc.onyx.testnets.gno.land:443";
+const GNOWEB = "https://onyx.testnets.gno.land/r/" + REALM_PATH.replace("gno.land/r/", "");
+
+document.getElementById("gnoweb-link").href = GNOWEB;
+document.getElementById("gnoweb-link-2").href = GNOWEB;
+document.getElementById("gnokey-cmd").textContent =
+  document.getElementById("gnokey-cmd").textContent.replace("REALM_PATH", REALM_PATH);
+
+let currentCat = "";
+document.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".pill").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  currentCat = b.dataset.cat;
+  loadBoard();
+}));
+
+function hex(s) { return [...new TextEncoder().encode(s)].map(c => c.toString(16).padStart(2, "0")).join(""); }
+function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+// Read the board via the testnet RPC (vm/qeval). If the RPC read fails
+// (CORS / endpoint change), fall back to a link to the live gnoweb page.
+async function loadBoard() {
+  const status = document.getElementById("status");
+  const board = document.getElementById("board");
+  if (REALM_PATH.includes("REPLACE_WITH")) {
+    status.textContent = "The realm has not been deployed yet — the live board will appear here after the testnet deploy. Meanwhile, see the repo for the code.";
+    return;
+  }
+  try {
+    const expr = REALM_PATH + '.Render("' + currentCat + '")';
+    const res = await fetch(RPC, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: "tavern", method: "abci_query",
+        params: { path: "vm/qeval", data: hex(expr) } })
+    });
+    const json = await res.json();
+    const b64 = json?.result?.response?.value;
+    if (!b64) throw new Error("empty qeval response");
+    const md = atob(b64);
+    // Minimal Markdown rendering: headings, bold, italics, rules, links.
+    const html = md.split("\n").map(line => {
+      if (line.startsWith("## ")) return "<h3>" + esc(line.slice(3)) + "</h3>";
+      if (line.startsWith("# ")) return "<h2>" + esc(line.slice(2)) + "</h2>";
+      if (line.trim() === "---") return "<hr>";
+      if (line.trim() === "") return "";
+      let t = esc(line)
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/_(.+?)_/g, "<em>$1</em>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>");
+      return "<p>" + t + "</p>";
+    }).join("");
+    board.innerHTML = html;
+    status.textContent = "Live from the Onyx testnet — rendered from the realm's Render() output.";
+  } catch (e) {
+    status.textContent = "Live read unavailable from this browser (RPC/CORS) — the board is live on gnoweb instead:";
+    board.innerHTML = '<p><a href="' + GNOWEB + '" target="_blank" rel="noopener">Open the live board on gnoweb ↗</a></p>';
+  }
+}
+loadBoard();
+</script>
+</body>
+</html>
