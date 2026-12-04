@@ -122,11 +122,48 @@ RPC (CORS), it falls back to a link to the live gnoweb page.
 
 ## Deploy record (fill in after deploy)
 
-- Deployer address: _
-- Realm path: _
+- Deployer address: `g1y4ljdrgaqjtpghjxzd6u0w4ktj3mmkwm9y4mge` (key `tavern`)
+- Realm path: `gno.land/r/g1y4ljdrgaqjtpghjxzd6u0w4ktj3mmkwm9y4mge/tavernboard`
 - Live URL: _
 - Deploy tx hash: _
 - Deploy height: _
 - Faucet amount received: _
 - First note tx hash: _
 - Date/time (UTC): _
+
+## Verification log (4 Dec 2026, build VM)
+
+- `gno test ./...`: **5/5 tests pass** (`TestPostNoteAndList`,
+  `TestGetNote`, `TestPostNoteCleansText`, `TestDeleteNote`, `TestRender`);
+  `gno lint` clean. Tests run from a copy inside the Gno checkout
+  (`examples/gno.land/r/<addr>/tavernboard`) — running `gno test` directly
+  in the project dir cannot resolve the `std`/stdlib imports.
+- `gnodev .`: local devnet serves the realm, HTTP 200, Render shows
+  "Gnome Tavern Board".
+- Local end-to-end tx (devnet, chain-id `dev`): `PostNote("Local devnet
+  proof note — the tavern is open!", "shout")` succeeded, tx hash
+  `Avn5YdtiZTWUBMV+blRZoabNVhcywjocfwoSzmvnAvc=`, and the note appeared
+  in the gnoweb Render output. Gas used ~2.86M — **use
+  `-gas-wanted 5000000 -gas-fee 5000ugnot` for calls** (2M runs out of
+  gas). One PostNote cost 149,400 ugnot total (144,400 ugnot storage fee
+  for 1,444 bytes + 5,000 gas fee).
+- Caller identity uses `cur.Previous().Address()` (current Gno API);
+  `std.GetOrigCaller()` does not exist in this Gno version. Render
+  sanitizes user text once with `sanitize.InlineText` from
+  `gno.land/p/nt/markdown/sanitize/v0` (verified live on Onyx testnet).
+
+## ⚠️ BLOCKER — testnet faucet needs a human captcha (4 Dec 2026)
+
+The deploy key holds **0 test GNOT**. The Onyx faucet endpoint
+(`https://faucet.onyx.testnets.gno.land/`) answers a direct JSON-RPC
+`drip` call with `{"error":{"message":"invalid captcha","code":-32602}}`
+— a captcha token is mandatory, and only a browser session can produce
+one. **This subagent cannot claim faucet funds.** Next step (main
+agent / Eman, in the live browser): open https://faucet.gno.land →
+Onyx faucet → paste `g1y4ljdrgaqjtpghjxzd6u0w4ktj3mmkwm9y4mge` →
+solve the captcha → claim. Then confirm the balance with the query in
+step 3 and run the step-4 `addpkg` deploy (the `tavern` key lives in this
+VM's gnokey keybase; its mnemonic backup is at
+`~/workspace/starfield-hackathons/other-platforms/dorahacks-gnome/.deploy-key-backup.txt`,
+chmod 600, NOT in the repo). After the deploy, fill in the record above,
+update `SUBMISSION.md`, and record the demo video per `VIDEO-SCRIPT.md`.
