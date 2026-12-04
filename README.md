@@ -55,7 +55,7 @@ the binary installer is broken on some machines because its GNOROOT is
 baked to a CI path).
 
 ```sh
-export PATH="$HOME/.gno/bin:$HOME/go/bin:$PATH" GOPATH=$HOME/gopath GOROOT=$HOME/go
+export PATH="$HOME/gopath/bin:$HOME/go/bin:$PATH" GOPATH=$HOME/gopath GOROOT=$HOME/go
 cd realm
 gno fmt ./...
 gno lint ./...
