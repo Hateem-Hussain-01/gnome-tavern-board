@@ -81,7 +81,8 @@ document.querySelectorAll(".pill").forEach(b => b.addEventListener("click", () =
   loadBoard();
 }));
 
-function hex(s) { return [...new TextEncoder().encode(s)].map(c => c.toString(16).padStart(2, "0")).join(""); }
+// Tendermint abci_query expects the data field base64-encoded, not hex.
+function toB64(s) { return btoa(unescape(encodeURIComponent(s))); }
 function esc(s) { return s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 
 // Read the board via the testnet RPC (vm/qeval). If the RPC read fails
@@ -99,12 +100,18 @@ async function loadBoard() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: "tavern", method: "abci_query",
-        params: { path: "vm/qeval", data: hex(expr) } })
+        params: { path: "vm/qeval", data: toB64(expr) } })
     });
     const json = await res.json();
-    const b64 = json?.result?.response?.value;
+    const b64 = json?.result?.response?.Value ?? json?.result?.response?.ResponseBase?.Data;
     if (!b64) throw new Error("empty qeval response");
-    const md = atob(b64);
+    // Decode base64 as UTF-8 (atob garbles non-ASCII). qeval returns
+    // Render() as a Go string literal ("# ...\n\n" string) — strip the
+    // wrapper and unescape it before rendering.
+    let md = new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+    if (md.startsWith('("# ')) md = md.slice(4);
+    if (md.endsWith('" string)')) md = md.slice(0, -9);
+    md = md.replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
     // Minimal Markdown rendering: headings, bold, italics, rules, links.
     const html = md.split("\n").map(line => {
       if (line.startsWith("## ")) return "<h3>" + esc(line.slice(3)) + "</h3>";
@@ -114,7 +121,8 @@ async function loadBoard() {
       let t = esc(line)
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/_(.+?)_/g, "<em>$1</em>")
-        .replace(/`([^`]+)`/g, "<code>$1</code>");
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
       return "<p>" + t + "</p>";
     }).join("");
     board.innerHTML = html;
